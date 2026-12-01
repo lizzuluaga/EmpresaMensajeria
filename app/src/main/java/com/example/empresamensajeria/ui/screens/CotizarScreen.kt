@@ -61,11 +61,23 @@ import com.example.empresamensajeria.ui.components.SeccionTitulo
 import com.example.empresamensajeria.ui.components.SelectorDesplegable
 import com.example.empresamensajeria.ui.components.TarjetaResultado
 import com.example.empresamensajeria.ui.components.TarjetaSeleccion
+import com.example.empresamensajeria.ui.components.TarjetaEntregaEstimada
 import com.example.empresamensajeria.ui.viewmodel.ContratoBodegaViewModel
+import com.example.empresamensajeria.ui.viewmodel.EntregaEstimadaViewModel
 import com.example.empresamensajeria.ui.viewmodel.SolicitudEnvioViewModel
+import com.example.empresamensajeria.data.entrega.diasHabilesEntrega
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+
+/** Guarda una opción (tamaño, manejo, espacio) por su nombre y la recupera de su lista al restaurar. */
+private fun <T : Any> guardarPorNombre(lista: List<T>, nombre: (T) -> String) =
+    Saver<T?, String>(
+        save = { opcion -> opcion?.let(nombre) },
+        restore = { guardado -> lista.find { nombre(it) == guardado } }
+    )
 
 @Composable
 fun CotizarScreen(
@@ -76,35 +88,76 @@ fun CotizarScreen(
     // Documento del cliente con sesión iniciada (null si no hay sesión o es el admin)
     documentoSesionCliente: String? = null,
     solicitudViewModel: SolicitudEnvioViewModel = viewModel(factory = SolicitudEnvioViewModel.Factory),
-    contratoViewModel: ContratoBodegaViewModel = viewModel(factory = ContratoBodegaViewModel.Factory)
+    contratoViewModel: ContratoBodegaViewModel = viewModel(factory = ContratoBodegaViewModel.Factory),
+    entregaViewModel: EntregaEstimadaViewModel = viewModel(factory = EntregaEstimadaViewModel.Factory)
 ) {
     val servicio = listaServicios.find { it.id == servicioId } ?: listaServicios.first()
     val solicitud by solicitudViewModel.uiState.collectAsStateWithLifecycle()
-    var mostrarSolicitud by remember { mutableStateOf(false) }
+    var mostrarSolicitud by rememberSaveable { mutableStateOf(false) }
     val contrato by contratoViewModel.uiState.collectAsStateWithLifecycle()
-    var mostrarContrato by remember { mutableStateOf(false) }
+    var mostrarContrato by rememberSaveable { mutableStateOf(false) }
+    val entrega by entregaViewModel.estado.collectAsStateWithLifecycle()
     val nombresCiudades = remember { listaCiudades.map { it.nombre } }
     val nombresPaises = remember { listaPaises.map { it.nombre } }
 
-    // Estado de todos los campos del formulario
-    var origen by remember { mutableStateOf("") }
-    var destino by remember { mutableStateOf("") }
-    var tamano by remember { mutableStateOf<TamanoPaquete?>(null) }
-    var peso by remember { mutableStateOf("") }
-    var manejo by remember { mutableStateOf<OpcionManejo?>(null) }
-    var espacio by remember { mutableStateOf<EspacioBodega?>(null) }
-    var dias by remember { mutableIntStateOf(1) }
-    var seguro by remember { mutableStateOf(false) }
-    var recoleccion by remember { mutableStateOf(false) }
+    // Estado de todos los campos del formulario. rememberSaveable: no se pierde al rotar la pantalla
+    // (las opciones se guardan por su nombre y se recuperan de su lista).
+    var origen by rememberSaveable { mutableStateOf("") }
+    var destino by rememberSaveable { mutableStateOf("") }
+    var tamano by rememberSaveable(stateSaver = guardarPorNombre(listaTamanos) { it.nombre }) {
+        mutableStateOf<TamanoPaquete?>(null)
+    }
+    var peso by rememberSaveable { mutableStateOf("") }
+    var manejo by rememberSaveable(stateSaver = guardarPorNombre(listaManejos) { it.nombre }) {
+        mutableStateOf<OpcionManejo?>(null)
+    }
+    var espacio by rememberSaveable(stateSaver = guardarPorNombre(listaEspacios) { it.nombre }) {
+        mutableStateOf<EspacioBodega?>(null)
+    }
+    var dias by rememberSaveable { mutableIntStateOf(1) }
+    var seguro by rememberSaveable { mutableStateOf(false) }
+    var recoleccion by rememberSaveable { mutableStateOf(false) }
     var errores by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var resultado by remember { mutableStateOf<ResultadoCotizacion?>(null) }
     val estadoScroll = rememberScrollState()
 
-    // Si el usuario cambia cualquier dato, el resultado anterior deja de ser válido
-    LaunchedEffect(
-        origen, destino, tamano, peso, manejo, espacio, dias, seguro, recoleccion
-    ) {
-        resultado = null
+    // "Firma" de los datos del formulario. El resultado solo es válido mientras los datos sean
+    // los mismos con los que se calculó: si el usuario cambia cualquier dato, deja de mostrarse.
+    // Se guarda la firma (no el resultado) para que la cotización sobreviva a la rotación.
+    val firmaActual = listOf(
+        origen, destino, tamano?.nombre, peso, manejo?.nombre, espacio?.nombre, dias, seguro, recoleccion
+    ).joinToString("|")
+    var firmaCalculada by rememberSaveable { mutableStateOf<String?>(null) }
+    // Igual que antes: al cambiar un dato el resultado se descarta (aunque luego se vuelva al valor anterior)
+    LaunchedEffect(firmaActual) {
+        if (firmaCalculada != null && firmaCalculada != firmaActual) firmaCalculada = null
+    }
+    val firmaValida = firmaCalculada?.takeIf { it == firmaActual }
+    val resultado: ResultadoCotizacion? = firmaValida?.let {
+        remember(it) {
+            calcularCotizacion(
+                servicio = servicio,
+                origen = origen,
+                destino = destino,
+                tamano = tamano,
+                pesoKg = peso.toDoubleOrNull() ?: 0.0,
+                manejo = manejo,
+                espacio = espacio,
+                dias = dias,
+                seguro = seguro,
+                recoleccion = recoleccion
+            )
+        }
+    }
+
+    // Fecha estimada de entrega (API de festivos). Solo en los servicios que entregan algo.
+    // Si la cotización es la misma (varios toques, rotación), el ViewModel no repite la consulta.
+    val diasEntrega = if (resultado != null) diasHabilesEntrega(servicio, origen, destino) else null
+    LaunchedEffect(firmaValida, diasEntrega) {
+        if (firmaValida != null && diasEntrega != null) {
+            entregaViewModel.calcular("${servicio.id}|$firmaValida", diasEntrega)
+        } else {
+            entregaViewModel.limpiar()
+        }
     }
 
     // Al calcular, baja hasta el resultado
@@ -446,22 +499,8 @@ fun CotizarScreen(
                         }
 
                         errores = nuevos
-                        resultado = if (nuevos.isEmpty()) {
-                            calcularCotizacion(
-                                servicio = servicio,
-                                origen = origen,
-                                destino = destino,
-                                tamano = tamanoElegido,
-                                pesoKg = pesoNumero ?: 0.0,
-                                manejo = manejoElegido,
-                                espacio = espacioElegido,
-                                dias = dias,
-                                seguro = seguro,
-                                recoleccion = recoleccion
-                            )
-                        } else {
-                            null
-                        }
+                        // Con los datos completos se marca la cotización como calculada
+                        firmaCalculada = if (nuevos.isEmpty()) firmaActual else null
                     },
                     enabled = faltantes.isEmpty(),
                     modifier = Modifier
@@ -493,6 +532,14 @@ fun CotizarScreen(
 
             // Tarjeta con el desglose (solo aparece después de calcular)
             resultado?.let { TarjetaResultado(resultado = it) }
+
+            // Fecha estimada de entrega en días hábiles (no aplica a Bodega)
+            if (esEnvio && resultado != null) {
+                TarjetaEntregaEstimada(
+                    estado = entrega,
+                    onReintentar = entregaViewModel::reintentar
+                )
+            }
 
             // Solicitar envío: solo en los modos que envían algo y con la tarifa ya calculada
             if (esEnvio && resultado != null) {
