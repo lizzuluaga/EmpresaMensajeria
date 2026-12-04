@@ -8,6 +8,7 @@ import com.example.empresamensajeria.data.local.entity.EstadoEnvio
 import com.example.empresamensajeria.data.local.entity.Movimiento
 import com.example.empresamensajeria.data.local.relation.EnvioConMovimientos
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
@@ -112,6 +113,9 @@ class EnvioRepository(private val db: EnviaYaDatabase) {
         envioDao.buscarPorGuia(guia.trim()).map { resultado ->
             resultado?.copy(movimientos = resultado.movimientos.sortedByDescending { it.fecha })
         }
+
+    /** Lectura única (no observa): el envío con sus movimientos, o null si la guía no existe. */
+    suspend fun buscarEnvio(guia: String): EnvioConMovimientos? = rastrear(guia).first()
 
     fun observarMovimientos(envioId: Long): Flow<List<Movimiento>> =
         movimientoDao.observarPorEnvio(envioId)

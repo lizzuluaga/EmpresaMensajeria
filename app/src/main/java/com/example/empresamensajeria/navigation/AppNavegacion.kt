@@ -53,7 +53,9 @@ import com.example.empresamensajeria.ui.screens.PanelAdminScreen
 import com.example.empresamensajeria.ui.screens.RastrearScreen
 import com.example.empresamensajeria.ui.screens.ServiciosScreen
 import com.example.empresamensajeria.ui.viewmodel.EntregaEstimadaViewModelFactory
+import com.example.empresamensajeria.ui.viewmodel.ContactoViewModelFactory
 import com.example.empresamensajeria.ui.viewmodel.FotoPaqueteViewModelFactory
+import com.example.empresamensajeria.ui.viewmodel.MensajesAdminViewModelFactory
 import com.example.empresamensajeria.ui.viewmodel.EstadoSesion
 import com.example.empresamensajeria.ui.viewmodel.SesionViewModel
 import kotlinx.coroutines.launch
@@ -70,6 +72,9 @@ fun AppNavegacion(
     entregaFactory: EntregaEstimadaViewModelFactory,
     // Factory de la foto del paquete (cámara), creada en MainActivity
     fotoFactory: FotoPaqueteViewModelFactory,
+    // Factories de la API propia de mensajes (cliente y admin), creadas en MainActivity
+    contactoFactory: ContactoViewModelFactory,
+    mensajesFactory: MensajesAdminViewModelFactory,
     sesionViewModel: SesionViewModel = viewModel(factory = SesionViewModel.Factory)
 ) {
     val estadoSesion by sesionViewModel.estado.collectAsStateWithLifecycle()
@@ -88,7 +93,9 @@ fun AppNavegacion(
             sesion = estado.sesion,
             onCerrarSesion = sesionViewModel::cerrarSesion,
             entregaFactory = entregaFactory,
-            fotoFactory = fotoFactory
+            fotoFactory = fotoFactory,
+            contactoFactory = contactoFactory,
+            mensajesFactory = mensajesFactory
         )
     }
 }
@@ -98,7 +105,9 @@ private fun ContenidoApp(
     sesion: Sesion?,
     onCerrarSesion: () -> Unit,
     entregaFactory: EntregaEstimadaViewModelFactory,
-    fotoFactory: FotoPaqueteViewModelFactory
+    fotoFactory: FotoPaqueteViewModelFactory,
+    contactoFactory: ContactoViewModelFactory,
+    mensajesFactory: MensajesAdminViewModelFactory
 ) {
     // Pantalla inicial: si la app se abre con una sesión guardada, va directo a su panel.
     // Se calcula una sola vez, al abrir la app.
@@ -109,7 +118,9 @@ private fun ContenidoApp(
         sesion = sesion,
         onBorrarSesion = onCerrarSesion,
         entregaFactory = entregaFactory,
-        fotoFactory = fotoFactory
+        fotoFactory = fotoFactory,
+        contactoFactory = contactoFactory,
+        mensajesFactory = mensajesFactory
     )
 }
 
@@ -119,7 +130,9 @@ private fun NavegacionPrincipal(
     sesion: Sesion?,
     onBorrarSesion: () -> Unit,
     entregaFactory: EntregaEstimadaViewModelFactory,
-    fotoFactory: FotoPaqueteViewModelFactory
+    fotoFactory: FotoPaqueteViewModelFactory,
+    contactoFactory: ContactoViewModelFactory,
+    mensajesFactory: MensajesAdminViewModelFactory
 ) {
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -228,7 +241,13 @@ private fun NavegacionPrincipal(
                     defaultValue = ""
                 })
             ) { RastrearScreen(abrirMenu) }
-            composable(Rutas.CONTACTO) { ContactoScreen(abrirMenu) }
+            composable(Rutas.CONTACTO) {
+                ContactoScreen(
+                    onMenuClick = abrirMenu,
+                    sesion = sesion,
+                    viewModel = viewModel(factory = contactoFactory)
+                )
+            }
             // "pestana" es opcional: desde el menú llega vacía y se abre la pestaña Cliente
             composable(
                 route = Rutas.LOGIN_CON_PESTANA,
@@ -270,7 +289,8 @@ private fun NavegacionPrincipal(
                 PanelAdminScreen(
                     onMenuClick = abrirMenu,
                     onCerrarSesion = onCerrarSesion,
-                    onVerInventario = { id -> navController.navigate(Rutas.inventario(id)) }
+                    onVerInventario = { id -> navController.navigate(Rutas.inventario(id)) },
+                    mensajesFactory = mensajesFactory
                 )
             }
         }

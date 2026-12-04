@@ -46,16 +46,19 @@ import com.example.empresamensajeria.ui.components.EtiquetaEstadoContrato
 import com.example.empresamensajeria.ui.components.SeccionTitulo
 import com.example.empresamensajeria.ui.components.colorEstado
 import com.example.empresamensajeria.ui.components.colorEstadoContrato
+import com.example.empresamensajeria.ui.viewmodel.MensajesAdminViewModelFactory
 import com.example.empresamensajeria.ui.viewmodel.PanelAdminViewModel
 import com.example.empresamensajeria.ui.viewmodel.ResumenAdminState
 
-private val pestanas = listOf("Resumen", "Envíos", "Clientes")
+private val pestanas = listOf("Resumen", "Envíos", "Clientes", "Mensajes")
 
 @Composable
 fun PanelAdminScreen(
     onMenuClick: () -> Unit,
     onCerrarSesion: () -> Unit,
     onVerInventario: (Long) -> Unit = {},
+    // Factory de la pestaña Mensajes (API propia), creada en MainActivity
+    mensajesFactory: MensajesAdminViewModelFactory,
     viewModel: PanelAdminViewModel = viewModel(factory = PanelAdminViewModel.Factory)
 ) {
     var pestana by rememberSaveable { mutableIntStateOf(0) }
@@ -93,7 +96,8 @@ fun PanelAdminScreen(
             when (pestana) {
                 0 -> PestanaResumen(viewModel)
                 1 -> PestanaEnvios(viewModel)
-                else -> PestanaClientes(onVerInventario = onVerInventario)
+                2 -> PestanaClientes(onVerInventario = onVerInventario)
+                else -> PestanaMensajes(factory = mensajesFactory)
             }
         }
     }

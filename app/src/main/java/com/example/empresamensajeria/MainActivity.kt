@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.example.empresamensajeria.navigation.AppNavegacion
 import com.example.empresamensajeria.ui.theme.EmpresaMensajeriaTheme
+import com.example.empresamensajeria.ui.viewmodel.ContactoViewModelFactory
 import com.example.empresamensajeria.ui.viewmodel.EntregaEstimadaViewModelFactory
+import com.example.empresamensajeria.ui.viewmodel.MensajesAdminViewModelFactory
 import com.example.empresamensajeria.ui.viewmodel.FotoPaqueteViewModelFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -31,6 +33,13 @@ class MainActivity : ComponentActivity() {
 
         // CONFIGURACIÓN CÁMARA (foto del paquete)
         val fotoFactory = FotoPaqueteViewModelFactory()
+
+        // CONFIGURACIÓN RETROFIT (API propia en MockAPI: consultas, reclamos y sugerencias)
+        val mensajeRepository = app.mensajeRepository
+
+        val contactoFactory = ContactoViewModelFactory(mensajeRepository, app.envioRepository)
+
+        val mensajesFactory = MensajesAdminViewModelFactory(mensajeRepository, app.fotoEnvioRepository)
 
         // Al abrir la app desde cero, se borran las fotos que quedaron sin asociar a un envío
         // (por ejemplo, si la app se cerró en medio de una cotización)
@@ -55,7 +64,9 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppNavegacion(
                         entregaFactory = entregaFactory,
-                        fotoFactory = fotoFactory
+                        fotoFactory = fotoFactory,
+                        contactoFactory = contactoFactory,
+                        mensajesFactory = mensajesFactory
                     )
                 }
 
