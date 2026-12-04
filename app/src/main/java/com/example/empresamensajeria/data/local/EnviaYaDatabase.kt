@@ -100,6 +100,7 @@ private object PrecargaCallback : RoomDatabase.Callback() {
         try {
             insertarAdministrador(db)
             insertarClientePrueba(db)
+            insertarClienteConCuenta(db)
             insertarEnviosEjemplo(db)
             db.setTransactionSuccessful()
         } finally {
@@ -129,6 +130,39 @@ private object PrecargaCallback : RoomDatabase.Callback() {
                 System.currentTimeMillis(), EstadoContrato.ACTIVO.name
             )
         )
+    }
+
+    // Segundo cliente, con cuenta ya creada y una bodega con artículos: sirve para probar
+    // el inicio de sesión directo y que al cambiar de usuario no se vean datos del anterior
+    private fun insertarClienteConCuenta(db: SupportSQLiteDatabase) {
+        val documento = "1012345678"
+        db.execSQL(
+            "INSERT INTO clientes (documento, nombre, telefono, contrasena) VALUES (?, ?, ?, ?)",
+            arrayOf<Any?>(documento, "María Rodríguez", "3112223344", "maria123")
+        )
+        val dia = 24L * 60 * 60 * 1000
+        val inicio = System.currentTimeMillis() - 10 * dia
+        // Pequeño por 60 días: 15.000 de ingreso + 3.000 x 60 - 10 % de descuento = 175.500
+        db.execSQL(
+            "INSERT INTO contratos_bodega (documentoCliente, espacio, dias, valor, fechaInicio, estado) " +
+                "VALUES (?, ?, ?, ?, ?, ?)",
+            arrayOf<Any?>(documento, "Pequeño", 60, 175500, inicio, EstadoContrato.ACTIVO.name)
+        )
+        val articulos = listOf(
+            Triple("Cajas de libros", "Libros universitarios y novelas", 4),
+            Triple("Bicicleta", "Bicicleta de ruta, color negro", 1),
+            Triple("Ropa de temporada", "Chaquetas y cobijas en bolsas selladas", 3)
+        )
+        for ((indice, articulo) in articulos.withIndex()) {
+            db.execSQL(
+                "INSERT INTO articulos (contratoId, nombre, descripcion, cantidad, fechaIngreso) " +
+                    "VALUES ((SELECT id FROM contratos_bodega WHERE documentoCliente = ?), ?, ?, ?, ?)",
+                arrayOf<Any?>(
+                    documento, articulo.first, articulo.second, articulo.third,
+                    inicio + indice * dia
+                )
+            )
+        }
     }
 
     private data class MovimientoInicial(val fecha: Long, val ubicacion: String, val descripcion: String)
