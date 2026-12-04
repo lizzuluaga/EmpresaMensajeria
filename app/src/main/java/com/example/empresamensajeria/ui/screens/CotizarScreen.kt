@@ -64,6 +64,12 @@ import com.example.empresamensajeria.ui.components.TarjetaSeleccion
 import com.example.empresamensajeria.ui.components.TarjetaEntregaEstimada
 import com.example.empresamensajeria.ui.viewmodel.ContratoBodegaViewModel
 import com.example.empresamensajeria.ui.viewmodel.EntregaEstimadaViewModel
+import com.example.empresamensajeria.ui.viewmodel.FotoPaqueteViewModel
+import com.example.empresamensajeria.ui.components.DialogoFotoAmpliada
+import com.example.empresamensajeria.ui.components.ImagenFotoPaquete
+import android.content.pm.PackageManager
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
 import com.example.empresamensajeria.ui.viewmodel.SolicitudEnvioViewModel
 import com.example.empresamensajeria.data.entrega.diasHabilesEntrega
 import androidx.compose.runtime.saveable.Saver
@@ -89,14 +95,28 @@ fun CotizarScreen(
     documentoSesionCliente: String? = null,
     solicitudViewModel: SolicitudEnvioViewModel = viewModel(factory = SolicitudEnvioViewModel.Factory),
     contratoViewModel: ContratoBodegaViewModel = viewModel(factory = ContratoBodegaViewModel.Factory),
-    entregaViewModel: EntregaEstimadaViewModel = viewModel(factory = EntregaEstimadaViewModel.Factory)
+    // Se crea con EntregaEstimadaViewModelFactory (MainActivity)
+    entregaViewModel: EntregaEstimadaViewModel,
+    // Se crea con FotoPaqueteViewModelFactory (MainActivity)
+    fotoViewModel: FotoPaqueteViewModel
 ) {
     val servicio = listaServicios.find { it.id == servicioId } ?: listaServicios.first()
     val solicitud by solicitudViewModel.uiState.collectAsStateWithLifecycle()
     var mostrarSolicitud by rememberSaveable { mutableStateOf(false) }
     val contrato by contratoViewModel.uiState.collectAsStateWithLifecycle()
     var mostrarContrato by rememberSaveable { mutableStateOf(false) }
-    val entrega by entregaViewModel.estado.collectAsStateWithLifecycle()
+    val entrega by entregaViewModel.entrega.collectAsStateWithLifecycle()
+    val entregaIsLoading by entregaViewModel.isLoading.collectAsStateWithLifecycle()
+    val entregaErrorMessage by entregaViewModel.errorMessage.collectAsStateWithLifecycle()
+    // Foto del paquete (obligatoria para solicitar el envío, salvo en dispositivos sin cámara)
+    val fotoPendiente by fotoViewModel.fotoPendiente.collectAsStateWithLifecycle()
+    val fotoConfirmada by fotoViewModel.fotoConfirmada.collectAsStateWithLifecycle()
+    var mostrarCamara by rememberSaveable { mutableStateOf(false) }
+    var fotoAmpliada by rememberSaveable { mutableStateOf(false) }
+    val contexto = LocalContext.current
+    val tieneCamara = remember(contexto) {
+        contexto.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+    }
     val nombresCiudades = remember { listaCiudades.map { it.nombre } }
     val nombresPaises = remember { listaPaises.map { it.nombre } }
 
@@ -536,20 +556,38 @@ fun CotizarScreen(
             // Fecha estimada de entrega en días hábiles (no aplica a Bodega)
             if (esEnvio && resultado != null) {
                 TarjetaEntregaEstimada(
-                    estado = entrega,
-                    onReintentar = entregaViewModel::reintentar
+                    entrega = entrega,
+                    isLoading = entregaIsLoading,
+                    errorMessage = entregaErrorMessage,
+                    onRetry = entregaViewModel::reintentar
                 )
             }
 
-            // Solicitar envío: solo en los modos que envían algo y con la tarifa ya calculada
+            // Foto del paquete: obligatoria antes de solicitar el envío
             if (esEnvio && resultado != null) {
+                TarjetaFotoPaquete(
+                    rutaFoto = fotoConfirmada,
+                    tieneCamara = tieneCamara,
+                    onTomarFoto = { mostrarCamara = true },
+                    onVerFoto = { fotoAmpliada = true }
+                )
+            }
+
+            // Solicitar envío: solo en los modos que envían algo, con la tarifa ya calculada
+            // y con la foto del paquete (o en un dispositivo sin cámara)
+            if (esEnvio && resultado != null) {
+                val puedeSolicitar = fotoConfirmada != null || !tieneCamara
                 Button(
                     onClick = { mostrarSolicitud = true },
+                    enabled = puedeSolicitar,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    Text("Solicitar envío")
+                    Text(
+                        if (puedeSolicitar) "Solicitar envío"
+                        else "Toma una foto del paquete para continuar"
+                    )
                 }
             }
 
@@ -598,10 +636,41 @@ fun CotizarScreen(
                     destino = destinoSolicitud,
                     servicio = servicio.titulo,
                     peso = pesoIngresado ?: 0.0,
-                    valor = resultadoActual.total
+                    valor = resultadoActual.total,
+                    rutaFoto = fotoConfirmada
                 )
             },
             onCerrar = { mostrarSolicitud = false }
+        )
+    }
+
+    // La foto ya quedó asociada a la guía en Room: no se debe borrar al salir de Cotizar
+    LaunchedEffect(solicitud.guiaGenerada) {
+        if (solicitud.guiaGenerada != null) fotoViewModel.fotoAsociada()
+    }
+
+    if (mostrarCamara) {
+        PantallaCamaraPaquete(
+            fotoPendiente = fotoPendiente,
+            onFotoCapturada = fotoViewModel::onFotoCapturada,
+            onUsarFoto = {
+                fotoViewModel.usarFoto()
+                mostrarCamara = false
+            },
+            onRepetirFoto = fotoViewModel::repetirFoto,
+            onCerrar = {
+                fotoViewModel.cerrarCamara()
+                mostrarCamara = false
+            }
+        )
+    }
+
+    val fotoParaAmpliar = fotoConfirmada
+    if (fotoAmpliada && fotoParaAmpliar != null) {
+        DialogoFotoAmpliada(
+            ruta = fotoParaAmpliar,
+            titulo = "Foto del paquete",
+            onCerrar = { fotoAmpliada = false }
         )
     }
 
@@ -655,6 +724,83 @@ fun CotizarScreen(
             },
             onCerrar = contratoViewModel::limpiar
         )
+    }
+}
+
+@Composable
+private fun TarjetaFotoPaquete(
+    rutaFoto: String?,
+    tieneCamara: Boolean,
+    onTomarFoto: () -> Unit,
+    onVerFoto: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "📦 Foto del paquete",
+                style = MaterialTheme.typography.labelLarge
+            )
+
+            when {
+                // Excepción: sin cámara se permite solicitar sin foto
+                !tieneCamara -> Text(
+                    text = "⚠️ Este dispositivo no tiene cámara, así que puedes solicitar el envío sin foto.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                rutaFoto == null -> {
+                    Text(
+                        text = "Es obligatoria: sirve como constancia del estado en que entregas el paquete.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = onTomarFoto,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Text("Tomar foto del paquete")
+                    }
+                }
+
+                else -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    ImagenFotoPaquete(
+                        ruta = rutaFoto,
+                        ladoMaximoPx = 320,
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onVerFoto)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "✓ Foto lista",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        OutlinedButton(onClick = onTomarFoto) {
+                            Text("Tomar otra")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.empresamensajeria.EnviaYaApplication
 import com.example.empresamensajeria.data.repository.EnvioRepository
+import com.example.empresamensajeria.data.repository.FotoEnvioRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,7 +50,10 @@ private fun errorNombre(nombre: String): String? =
 private fun errorTelefono(telefono: String): String? =
     if (telefono.isNotEmpty() && !telefonoValido(telefono)) "El teléfono debe tener 10 dígitos" else null
 
-class SolicitudEnvioViewModel(private val repository: EnvioRepository) : ViewModel() {
+class SolicitudEnvioViewModel(
+    private val repository: EnvioRepository,
+    private val fotoRepository: FotoEnvioRepository
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SolicitudEnvioUiState())
     val uiState: StateFlow<SolicitudEnvioUiState> = _uiState.asStateFlow()
@@ -70,7 +75,15 @@ class SolicitudEnvioViewModel(private val repository: EnvioRepository) : ViewMod
 
     private fun soloDigitos(valor: String) = valor.filter { it.isDigit() }.take(10)
 
-    fun solicitar(origen: String, destino: String, servicio: String, peso: Double, valor: Int) {
+    /** [rutaFoto]: foto del paquete (null solo si el dispositivo no tiene cámara). */
+    fun solicitar(
+        origen: String,
+        destino: String,
+        servicio: String,
+        peso: Double,
+        valor: Int,
+        rutaFoto: String?
+    ) {
         val estado = _uiState.value
         // Evita el doble toque y los envíos con datos incompletos
         if (estado.guardando || !estado.formularioValido) return
@@ -90,7 +103,20 @@ class SolicitudEnvioViewModel(private val repository: EnvioRepository) : ViewMod
                     peso = peso,
                     valor = valor
                 )
+                // La foto se asocia a la guía en su propia tabla (fotos_envio).
+                // Si esto fallara, el envío ya quedó registrado: igual se muestra la guía.
+                if (rutaFoto != null) {
+                    try {
+                        fotoRepository.guardarFoto(guia, rutaFoto)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // El envío sigue siendo válido sin la foto
+                    }
+                }
                 _uiState.update { it.copy(guardando = false, guiaGenerada = guia) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -111,7 +137,7 @@ class SolicitudEnvioViewModel(private val repository: EnvioRepository) : ViewMod
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as EnviaYaApplication
-                SolicitudEnvioViewModel(app.envioRepository)
+                SolicitudEnvioViewModel(app.envioRepository, app.fotoEnvioRepository)
             }
         }
     }

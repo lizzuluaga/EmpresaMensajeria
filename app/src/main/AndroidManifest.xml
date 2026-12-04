@@ -5,6 +5,14 @@
     <!-- Consultas a APIs externas (festivos de Colombia con Retrofit) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Foto del paquete al solicitar un envío (CameraX) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- La app también se instala en dispositivos sin cámara: ahí se permite solicitar sin foto -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <application
         android:name=".EnviaYaApplication"
         android:allowBackup="true"

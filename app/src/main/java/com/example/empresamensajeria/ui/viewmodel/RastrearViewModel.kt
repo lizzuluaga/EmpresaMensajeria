@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.empresamensajeria.EnviaYaApplication
 import com.example.empresamensajeria.data.local.relation.EnvioConMovimientos
 import com.example.empresamensajeria.data.repository.EnvioRepository
+import com.example.empresamensajeria.data.repository.FotoEnvioRepository
 import com.example.empresamensajeria.navigation.Rutas
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,7 @@ private val FORMATO_GUIA = Regex("^EY\\d{4}$")
 @OptIn(ExperimentalCoroutinesApi::class)
 class RastrearViewModel(
     private val repository: EnvioRepository,
+    fotoRepository: FotoEnvioRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -71,6 +73,18 @@ class RastrearViewModel(
         initialValue = RastrearUiState()
     )
 
+    // Ruta de la foto del paquete de la guía consultada (null si no se ha buscado o no tiene foto).
+    // Sale de Room (fotos_envio), así se ve igual después de cerrar y abrir la app.
+    val rutaFoto: StateFlow<String?> = guiaBuscada
+        .flatMapLatest { buscada ->
+            if (buscada == null) flowOf(null) else fotoRepository.observarRutaFoto(buscada)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
+
     init {
         // Si se llegó con una guía en la ruta (por ejemplo desde "Rastrear ahora"), se busca de una vez
         val guiaInicial = savedStateHandle.get<String>(Rutas.ARG_GUIA).orEmpty().trim().uppercase()
@@ -97,7 +111,7 @@ class RastrearViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as EnviaYaApplication
-                RastrearViewModel(app.envioRepository, createSavedStateHandle())
+                RastrearViewModel(app.envioRepository, app.fotoEnvioRepository, createSavedStateHandle())
             }
         }
     }

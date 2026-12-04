@@ -12,6 +12,7 @@ import com.example.empresamensajeria.data.local.entity.EstadoEnvio
 import com.example.empresamensajeria.data.local.relation.EnvioConMovimientos
 import com.example.empresamensajeria.data.repository.BodegaRepository
 import com.example.empresamensajeria.data.repository.EnvioRepository
+import com.example.empresamensajeria.data.repository.FotoEnvioRepository
 import com.example.empresamensajeria.data.session.SesionRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,7 +64,8 @@ data class EdicionEnvioState(
 class PanelAdminViewModel(
     private val envioRepository: EnvioRepository,
     bodegaRepository: BodegaRepository,
-    private val sesionRepository: SesionRepository
+    private val sesionRepository: SesionRepository,
+    private val fotoEnvioRepository: FotoEnvioRepository
 ) : ViewModel() {
 
     // ---------- Resumen ----------
@@ -110,6 +112,10 @@ class PanelAdminViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EnviosAdminState())
 
+    // Fotos de los paquetes: guía (en mayúsculas) → ruta, para las miniaturas de la lista
+    val fotosPorGuia: StateFlow<Map<String, String>> = fotoEnvioRepository.observarRutasPorGuia()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     fun onBusquedaChange(texto: String) {
         busqueda.value = texto.take(40)
     }
@@ -144,7 +150,11 @@ class PanelAdminViewModel(
 
     fun eliminarEnvio(envio: Envio) {
         cerrarDetalle()
-        viewModelScope.launch { envioRepository.eliminarEnvio(envio) }
+        viewModelScope.launch {
+            envioRepository.eliminarEnvio(envio)
+            // La foto ya no pertenece a ningún envío: se borran su registro y su archivo
+            fotoEnvioRepository.eliminarFoto(envio.guia)
+        }
     }
 
     // ---------- Edición ----------
@@ -225,7 +235,12 @@ class PanelAdminViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as EnviaYaApplication
-                PanelAdminViewModel(app.envioRepository, app.bodegaRepository, app.sesionRepository)
+                PanelAdminViewModel(
+                    app.envioRepository,
+                    app.bodegaRepository,
+                    app.sesionRepository,
+                    app.fotoEnvioRepository
+                )
             }
         }
     }

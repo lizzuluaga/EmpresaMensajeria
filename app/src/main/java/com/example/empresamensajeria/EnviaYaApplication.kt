@@ -2,12 +2,12 @@ package com.example.empresamensajeria
 
 import android.app.Application
 import com.example.empresamensajeria.data.local.EnviaYaDatabase
-import com.example.empresamensajeria.data.remote.ClienteRetrofit
-import com.example.empresamensajeria.data.remote.festivos.FestivosApi
+import com.example.empresamensajeria.data.remote.FestivosRetrofitClient
 import com.example.empresamensajeria.data.repository.AdminRepository
 import com.example.empresamensajeria.data.repository.BodegaRepository
 import com.example.empresamensajeria.data.repository.EnvioRepository
 import com.example.empresamensajeria.data.repository.FestivosRepository
+import com.example.empresamensajeria.data.repository.FotoEnvioRepository
 import com.example.empresamensajeria.data.session.SesionRepository
 
 /**
@@ -26,10 +26,12 @@ class EnviaYaApplication : Application() {
 
     val sesionRepository: SesionRepository by lazy { SesionRepository(this) }
 
-    // API externa de festivos (Retrofit). Vive mientras viva la app, así su caché de años también.
+    // Fotos de los paquetes (tabla fotos_envio + archivos en DIRECTORY_PICTURES)
+    val fotoEnvioRepository: FotoEnvioRepository by lazy { FotoEnvioRepository(database.fotoEnvioDao()) }
+
+    // API externa de festivos (Retrofit). Vive mientras viva la app, así su caché de años también
+    // (si se creara en MainActivity, la caché se perdería al rotar la pantalla).
     val festivosRepository: FestivosRepository by lazy {
-        FestivosRepository(
-            ClienteRetrofit.crear(ClienteRetrofit.URL_NAGER_DATE).create(FestivosApi::class.java)
-        )
+        FestivosRepository(FestivosRetrofitClient.api)
     }
 }

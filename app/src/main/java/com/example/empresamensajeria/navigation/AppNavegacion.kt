@@ -52,6 +52,8 @@ import com.example.empresamensajeria.ui.screens.MiBodegaScreen
 import com.example.empresamensajeria.ui.screens.PanelAdminScreen
 import com.example.empresamensajeria.ui.screens.RastrearScreen
 import com.example.empresamensajeria.ui.screens.ServiciosScreen
+import com.example.empresamensajeria.ui.viewmodel.EntregaEstimadaViewModelFactory
+import com.example.empresamensajeria.ui.viewmodel.FotoPaqueteViewModelFactory
 import com.example.empresamensajeria.ui.viewmodel.EstadoSesion
 import com.example.empresamensajeria.ui.viewmodel.SesionViewModel
 import kotlinx.coroutines.launch
@@ -64,6 +66,10 @@ private data class OpcionMenu(
 
 @Composable
 fun AppNavegacion(
+    // Factory de la fecha estimada de entrega (API de festivos), creada en MainActivity
+    entregaFactory: EntregaEstimadaViewModelFactory,
+    // Factory de la foto del paquete (cámara), creada en MainActivity
+    fotoFactory: FotoPaqueteViewModelFactory,
     sesionViewModel: SesionViewModel = viewModel(factory = SesionViewModel.Factory)
 ) {
     val estadoSesion by sesionViewModel.estado.collectAsStateWithLifecycle()
@@ -80,7 +86,9 @@ fun AppNavegacion(
 
         is EstadoSesion.Lista -> ContenidoApp(
             sesion = estado.sesion,
-            onCerrarSesion = sesionViewModel::cerrarSesion
+            onCerrarSesion = sesionViewModel::cerrarSesion,
+            entregaFactory = entregaFactory,
+            fotoFactory = fotoFactory
         )
     }
 }
@@ -88,7 +96,9 @@ fun AppNavegacion(
 @Composable
 private fun ContenidoApp(
     sesion: Sesion?,
-    onCerrarSesion: () -> Unit
+    onCerrarSesion: () -> Unit,
+    entregaFactory: EntregaEstimadaViewModelFactory,
+    fotoFactory: FotoPaqueteViewModelFactory
 ) {
     // Pantalla inicial: si la app se abre con una sesión guardada, va directo a su panel.
     // Se calcula una sola vez, al abrir la app.
@@ -97,7 +107,9 @@ private fun ContenidoApp(
     NavegacionPrincipal(
         inicio = inicio,
         sesion = sesion,
-        onBorrarSesion = onCerrarSesion
+        onBorrarSesion = onCerrarSesion,
+        entregaFactory = entregaFactory,
+        fotoFactory = fotoFactory
     )
 }
 
@@ -105,7 +117,9 @@ private fun ContenidoApp(
 private fun NavegacionPrincipal(
     inicio: String,
     sesion: Sesion?,
-    onBorrarSesion: () -> Unit
+    onBorrarSesion: () -> Unit,
+    entregaFactory: EntregaEstimadaViewModelFactory,
+    fotoFactory: FotoPaqueteViewModelFactory
 ) {
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -201,7 +215,9 @@ private fun NavegacionPrincipal(
                     onIrALogin = irALogin,
                     documentoSesionCliente = sesion
                         ?.takeIf { it.rol == Rol.CLIENTE }
-                        ?.identificador
+                        ?.identificador,
+                    entregaViewModel = viewModel(factory = entregaFactory),
+                    fotoViewModel = viewModel(factory = fotoFactory)
                 )
             }
             // "guia" es opcional: desde el menú llega vacía y RastrearViewModel no busca nada

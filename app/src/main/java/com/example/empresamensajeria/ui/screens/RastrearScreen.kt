@@ -36,7 +36,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.empresamensajeria.data.local.entity.EstadoEnvio
 import com.example.empresamensajeria.data.local.relation.EnvioConMovimientos
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import com.example.empresamensajeria.ui.components.BarraSuperior
+import com.example.empresamensajeria.ui.components.DialogoFotoAmpliada
+import com.example.empresamensajeria.ui.components.ImagenFotoPaquete
 import com.example.empresamensajeria.ui.components.EtiquetaEstado
 import com.example.empresamensajeria.ui.components.LineaTiempo
 import com.example.empresamensajeria.ui.components.ProgresoEnvio
@@ -53,6 +60,8 @@ fun RastrearScreen(
     viewModel: RastrearViewModel = viewModel(factory = RastrearViewModel.Factory)
 ) {
     val estado by viewModel.uiState.collectAsStateWithLifecycle()
+    val rutaFoto by viewModel.rutaFoto.collectAsStateWithLifecycle()
+    var fotoAmpliada by rememberSaveable { mutableStateOf(false) }
     val resultado = estado.resultado
     val estadoScroll = rememberScrollState()
 
@@ -143,9 +152,65 @@ fun RastrearScreen(
 
             if (resultado is ResultadoRastreo.Encontrado) {
                 ResultadoRastreo(resultado.envio)
+                SeccionFotoPaquete(
+                    rutaFoto = rutaFoto,
+                    onVerFoto = { fotoAmpliada = true }
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+
+    val fotoParaAmpliar = rutaFoto
+    if (fotoAmpliada && fotoParaAmpliar != null && resultado is ResultadoRastreo.Encontrado) {
+        DialogoFotoAmpliada(
+            ruta = fotoParaAmpliar,
+            titulo = "Paquete ${resultado.envio.envio.guia}",
+            onCerrar = { fotoAmpliada = false }
+        )
+    }
+}
+
+@Composable
+private fun SeccionFotoPaquete(
+    rutaFoto: String?,
+    onVerFoto: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SeccionTitulo("Foto del paquete")
+            if (rutaFoto == null) {
+                Text(
+                    text = "Este envío no tiene foto del paquete.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+            } else {
+                ImagenFotoPaquete(
+                    ruta = rutaFoto,
+                    ladoMaximoPx = 1080,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onVerFoto)
+                )
+                Text(
+                    text = "Toca la foto para verla en grande",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+            }
         }
     }
 }

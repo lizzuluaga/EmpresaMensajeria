@@ -52,7 +52,11 @@ import com.example.empresamensajeria.data.aPesos
 import com.example.empresamensajeria.data.local.entity.Envio
 import com.example.empresamensajeria.data.local.entity.EstadoEnvio
 import com.example.empresamensajeria.data.local.relation.EnvioConMovimientos
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import com.example.empresamensajeria.ui.components.CampoTexto
+import com.example.empresamensajeria.ui.components.DialogoFotoAmpliada
+import com.example.empresamensajeria.ui.components.ImagenFotoPaquete
 import com.example.empresamensajeria.ui.components.EtiquetaEstado
 import com.example.empresamensajeria.ui.components.LineaTiempo
 import com.example.empresamensajeria.ui.components.SeccionTitulo
@@ -70,7 +74,10 @@ internal fun PestanaEnvios(viewModel: PanelAdminViewModel) {
     val guiaSeleccionada by viewModel.guiaSeleccionada.collectAsStateWithLifecycle()
     val detalle by viewModel.detalle.collectAsStateWithLifecycle()
     val edicion by viewModel.edicion.collectAsStateWithLifecycle()
+    val fotosPorGuia by viewModel.fotosPorGuia.collectAsStateWithLifecycle()
     var envioAEliminar by remember { mutableStateOf<Envio?>(null) }
+    // Guía cuya foto se está viendo en grande
+    var fotoAmpliada by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -85,7 +92,23 @@ internal fun PestanaEnvios(viewModel: PanelAdminViewModel) {
             )
         }
         FiltrosEstado(estado.filtro, viewModel::onFiltroChange)
-        ListaEnvios(estado, onClick = viewModel::seleccionarEnvio)
+        ListaEnvios(
+            estado = estado,
+            fotosPorGuia = fotosPorGuia,
+            onClick = viewModel::seleccionarEnvio,
+            onVerFoto = { guia -> fotoAmpliada = guia }
+        )
+    }
+
+    fotoAmpliada?.let { guia ->
+        val ruta = fotosPorGuia[guia.uppercase()]
+        if (ruta != null) {
+            DialogoFotoAmpliada(
+                ruta = ruta,
+                titulo = "Paquete $guia",
+                onCerrar = { fotoAmpliada = null }
+            )
+        }
     }
 
     if (guiaSeleccionada != null) {
@@ -140,7 +163,12 @@ private fun FiltrosEstado(filtro: EstadoEnvio?, onFiltroChange: (EstadoEnvio?) -
 }
 
 @Composable
-private fun ListaEnvios(estado: EnviosAdminState, onClick: (Envio) -> Unit) {
+private fun ListaEnvios(
+    estado: EnviosAdminState,
+    fotosPorGuia: Map<String, String>,
+    onClick: (Envio) -> Unit,
+    onVerFoto: (String) -> Unit
+) {
     when {
         estado.cargando -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -170,52 +198,79 @@ private fun ListaEnvios(estado: EnviosAdminState, onClick: (Envio) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(estado.envios, key = { it.id }) { envio ->
-                TarjetaEnvio(envio, onClick = { onClick(envio) })
+                TarjetaEnvio(
+                    envio = envio,
+                    rutaFoto = fotosPorGuia[envio.guia.uppercase()],
+                    onClick = { onClick(envio) },
+                    onVerFoto = { onVerFoto(envio.guia) }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TarjetaEnvio(envio: Envio, onClick: () -> Unit) {
+private fun TarjetaEnvio(
+    envio: Envio,
+    rutaFoto: String?,
+    onClick: () -> Unit,
+    onVerFoto: () -> Unit
+) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = envio.guia,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Miniatura de la foto del paquete (al tocarla se ve en grande)
+            if (rutaFoto != null) {
+                ImagenFotoPaquete(
+                    ruta = rutaFoto,
+                    ladoMaximoPx = 200,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onVerFoto)
                 )
-                EtiquetaEstado(envio.estado)
             }
-            Text(text = textoRuta(envio), style = MaterialTheme.typography.bodyMedium)
-            Text(text = envio.servicio, style = MaterialTheme.typography.bodySmall)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = formatearFechaHora(envio.fecha),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-                Text(
-                    text = envio.valor.aPesos(),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = envio.guia,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    EtiquetaEstado(envio.estado)
+                }
+                Text(text = textoRuta(envio), style = MaterialTheme.typography.bodyMedium)
+                Text(text = envio.servicio, style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = formatearFechaHora(envio.fecha),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                    Text(
+                        text = envio.valor.aPesos(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }

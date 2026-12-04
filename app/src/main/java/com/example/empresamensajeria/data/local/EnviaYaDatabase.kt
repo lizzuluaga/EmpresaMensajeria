@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.empresamensajeria.data.local.dao.AdministradorDao
 import com.example.empresamensajeria.data.local.dao.ArticuloDao
 import com.example.empresamensajeria.data.local.dao.ClienteDao
 import com.example.empresamensajeria.data.local.dao.ContratoBodegaDao
 import com.example.empresamensajeria.data.local.dao.EnvioDao
+import com.example.empresamensajeria.data.local.dao.FotoEnvioDao
 import com.example.empresamensajeria.data.local.dao.MovimientoDao
 import com.example.empresamensajeria.data.local.entity.Administrador
 import com.example.empresamensajeria.data.local.entity.Articulo
@@ -18,6 +20,7 @@ import com.example.empresamensajeria.data.local.entity.ContratoBodega
 import com.example.empresamensajeria.data.local.entity.Envio
 import com.example.empresamensajeria.data.local.entity.EstadoContrato
 import com.example.empresamensajeria.data.local.entity.EstadoEnvio
+import com.example.empresamensajeria.data.local.entity.FotoEnvio
 import com.example.empresamensajeria.data.local.entity.Movimiento
 import java.util.Calendar
 import java.util.TimeZone
@@ -29,9 +32,11 @@ import java.util.TimeZone
         Articulo::class,
         Envio::class,
         Movimiento::class,
-        Administrador::class
+        Administrador::class,
+        FotoEnvio::class
     ],
-    version = 1,
+    // Versión 2: se agregó la tabla fotos_envio (foto del paquete de cada envío)
+    version = 2,
     exportSchema = false
 )
 abstract class EnviaYaDatabase : RoomDatabase() {
@@ -42,6 +47,7 @@ abstract class EnviaYaDatabase : RoomDatabase() {
     abstract fun envioDao(): EnvioDao
     abstract fun movimientoDao(): MovimientoDao
     abstract fun administradorDao(): AdministradorDao
+    abstract fun fotoEnvioDao(): FotoEnvioDao
 
     companion object {
         @Volatile
@@ -55,10 +61,27 @@ abstract class EnviaYaDatabase : RoomDatabase() {
                     "enviaya.db"
                 )
                     .addCallback(PrecargaCallback)
+                    .addMigrations(MIGRACION_1_2)
                     .build()
                     .also { INSTANCE = it }
             }
         }
+    }
+}
+
+/**
+ * De la versión 1 a la 2: crea la tabla de fotos sin tocar los datos que ya existen
+ * (clientes, contratos, envíos, etc. se conservan al actualizar la app).
+ */
+private val MIGRACION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `fotos_envio` (" +
+                "`numeroGuia` TEXT NOT NULL, " +
+                "`rutaFoto` TEXT NOT NULL, " +
+                "`fecha` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`numeroGuia`))"
+        )
     }
 }
 
